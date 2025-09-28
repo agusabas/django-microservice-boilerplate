@@ -1,6 +1,6 @@
 # Created by https://www.toptal.com/developers/gitignore/api/django
 # Edit at https://www.toptal.com/developers/gitignore?templates=django
-
+.env.local_settings
 ### Django ###
 *.log
 *.pot
@@ -142,6 +142,7 @@ celerybeat.pid
 
 # Environments
 .env
+.env.local
 .venv
 env/
 venv/
