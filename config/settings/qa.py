@@ -1,29 +1,23 @@
-from .base import *
-import environ
+"""QA settings — production-like with extra logging."""
 
-# Leer variables de entorno específicas para QA
-env = environ.Env()
-env_file = ROOT_DIR.path('.envs').path(f'.env.{ENVIRONMENT}')
-environ.Env.read_env(env_file)
+from .base import *  # noqa: F401, F403
 
-# Configuraciones específicas para QA
 DEBUG = False
 
-# Configuración de logging para QA
-LOGGING['loggers']['celery']['level'] = 'ERROR'
-LOGGING['root']['level'] = 'WARNING'
-
-# Configuraciones de seguridad adicionales
+# Security (same as production)
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_SECONDS = 31536000
-SECURE_REDIRECT_EXEMPT = []
 SECURE_SSL_REDIRECT = True
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-USE_TZ = True
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-# Configuraciones de sesión más seguras
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+
+CORS_ALLOW_ALL_ORIGINS = False
+
+# Logging
+LOGGING["loggers"]["celery"]["level"] = "WARNING"  # noqa: F405
+LOGGING["root"]["level"] = "INFO"  # noqa: F405

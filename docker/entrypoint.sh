@@ -1,19 +1,18 @@
 #!/bin/bash
 set -e
 
-echo "🔄 Esperando que la base de datos esté disponible..."
+echo "🔄 Waiting for database..."
 while ! nc -z $POSTGRES_HOST $POSTGRES_PORT; do
   sleep 0.1
 done
-echo "✅ Base de datos disponible"
+echo "✅ Database available"
 
-echo "🔄 Ejecutando migraciones..."
-python manage.py makemigrations
-python manage.py migrate
-python manage.py migrate django_celery_beat
+echo "🔄 Running migrations..."
+python manage.py migrate --noinput
+python manage.py migrate django_celery_beat --noinput
 
-echo "🔄 Recolectando archivos estáticos..."
+echo "🔄 Collecting static files..."
 python manage.py collectstatic --noinput
 
-echo "🚀 Iniciando servidor..."
-exec "$@" 
+echo "🚀 Starting server..."
+exec "$@"
