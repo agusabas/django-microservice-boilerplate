@@ -30,12 +30,10 @@ class ItemService:
         )
 
     @staticmethod
-    def list_active(
+    def list_active_queryset(
         owner_id: UUID | None = None,
-        limit: int = 20,
-        offset: int = 0,
     ) -> QuerySet[Item]:
-        """List active items with optional owner filter."""
+        """Return active items queryset (unsliced, for filtering/pagination)."""
         qs = (
             Item.objects.filter(status=Item.Status.ACTIVE)
             .select_related("owner")
@@ -43,6 +41,16 @@ class ItemService:
         )
         if owner_id:
             qs = qs.filter(owner_id=owner_id)
+        return qs
+
+    @staticmethod
+    def list_active(
+        owner_id: UUID | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> QuerySet[Item]:
+        """List active items with optional owner filter and slicing."""
+        qs = ItemService.list_active_queryset(owner_id=owner_id)
         return qs[offset : offset + limit]
 
     @staticmethod

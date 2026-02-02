@@ -60,11 +60,12 @@ def process_item_async(self, item_id: str) -> dict:
 
 
 @shared_task(name="example.tasks.cleanup_archived_items")
-def cleanup_archived_items() -> dict:
+def cleanup_archived_items(batch_size: int = 500) -> dict:
     """
-    Periodic task: Clean up old archived items.
+    Periodic task: Clean up old archived items in batches.
 
     Designed to be scheduled via Celery Beat.
+    Deletes in batches to avoid long-running database locks.
     """
     from datetime import timedelta
 
@@ -73,17 +74,28 @@ def cleanup_archived_items() -> dict:
     from apps.example.models import Item
 
     cutoff = timezone.now() - timedelta(days=90)
-    old_items = Item.objects.filter(
-        status=Item.Status.ARCHIVED,
-        updated_at__lt=cutoff,
-    )
-    count = old_items.count()
+    total_deleted = 0
 
-    if count > 0:
-        old_items.delete()
-        logger.info("Cleaned up %d archived items older than 90 days", count)
+    while True:
+        item_ids = list(
+            Item.objects.filter(
+                status=Item.Status.ARCHIVED,
+                updated_at__lt=cutoff,
+            )
+            .values_list("id", flat=True)[:batch_size]
+        )
 
-    return {"deleted_count": count}
+        if not item_ids:
+            break
+
+        deleted, _ = Item.objects.filter(id__in=item_ids).delete()
+        total_deleted += deleted
+        logger.info("Deleted batch of %d archived items", deleted)
+
+    if total_deleted > 0:
+        logger.info("Cleaned up %d archived items older than 90 days", total_deleted)
+
+    return {"deleted_count": total_deleted}
 
 
 @shared_task(

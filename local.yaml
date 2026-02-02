@@ -58,7 +58,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.local
-    command: celery -A core worker -l DEBUG -Q default,bulk --hostname=worker1@%h --max-tasks-per-child=100
+    command: celery -A core worker -l DEBUG -Q default,bulk,scheduled --hostname=worker1@%h --max-tasks-per-child=100
     volumes:
       - .:/app
     depends_on:

@@ -7,9 +7,7 @@ Views are thin — they handle HTTP concerns only:
 3. Format and return response
 """
 
-from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status
-from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -43,15 +41,14 @@ class ItemListCreateView(APIView):
     POST /api/example/items/
     """
 
-    permission_classes = [AllowAny]
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated()]
+        return [AllowAny()]
 
     def get(self, request: Request) -> Response:
         """List active items with filtering, search, and pagination."""
-        queryset = (
-            Item.objects.filter(status=Item.Status.ACTIVE)
-            .select_related("owner")
-            .order_by("-created_at")
-        )
+        queryset = ItemService.list_active_queryset()
 
         # Apply filtering
         filterset = ItemFilter(request.query_params, queryset=queryset)
@@ -74,15 +71,13 @@ class ItemListCreateView(APIView):
         serializer = CreateItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        use_case = CreateItemUseCase()
+        use_case = CreateItemUseCase(item_service=ItemService())
         input_dto = CreateItemInput(
             title=serializer.validated_data["title"],
             description=serializer.validated_data.get("description", ""),
             price=serializer.validated_data.get("price", "0.00"),
             priority=serializer.validated_data.get("priority", 2),
-            owner_id=(
-                request.user.id if request.user.is_authenticated else None
-            ),
+            owner_id=request.user.id,
         )
 
         output = use_case.execute(input_dto)
@@ -108,20 +103,21 @@ class ItemDetailView(APIView):
     PATCH /api/example/items/<uuid:pk>/
     """
 
-    permission_classes = [AllowAny]
+    def get_permissions(self):
+        if self.request.method == "PATCH":
+            return [IsAuthenticated()]
+        return [AllowAny()]
 
     def get(self, request: Request, pk) -> Response:
         """Get item details."""
-        use_case = GetItemUseCase()
-        output = use_case.execute(GetItemInput(item_id=pk))
+        item = ItemService.get_by_id(pk)
 
-        if not output.success:
+        if not item:
             return Response(
-                {"error": output.error},
+                {"error": "Item not found"},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        item = ItemService.get_by_id(pk)
         return Response(ItemReadSerializer(item).data)
 
     def patch(self, request: Request, pk) -> Response:
@@ -129,7 +125,7 @@ class ItemDetailView(APIView):
         serializer = UpdateItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        use_case = UpdateItemUseCase()
+        use_case = UpdateItemUseCase(item_service=ItemService())
         output = use_case.execute(
             UpdateItemInput(item_id=pk, **serializer.validated_data)
         )
