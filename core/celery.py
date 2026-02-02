@@ -1,80 +1,82 @@
-from __future__ import absolute_import, unicode_literals
+"""
+Celery application configuration.
+
+Follows best practices:
+- Auto-discover tasks in all installed apps
+- Separate queues for different task types
+- Proper timezone configuration
+- Beat schedule for periodic tasks
+"""
+
+from __future__ import annotations
+
 import os
+
 from celery import Celery
 from celery.schedules import crontab
-from django.conf import settings
-from datetime import datetime
-import pytz
 
-# Configurar el módulo de settings según el ambiente
-environment = os.getenv('ENVIRONMENT', 'local')
-settings_module = f'config.settings.{environment}'
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', settings_module)
+# Configure settings module
+environment = os.getenv("ENVIRONMENT", "local")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", f"config.settings.{environment}")
 
-app = Celery('django_microservice')
-app.config_from_object('django.conf:settings', namespace='CELERY')
+app = Celery("django_microservice")
+app.config_from_object("django.conf:settings", namespace="CELERY")
 
-# Configurar zona horaria para Buenos Aires
-app.conf.timezone = 'America/Argentina/Buenos_Aires'
-app.conf.enable_utc = False
+# Auto-discover tasks in all INSTALLED_APPS
+app.autodiscover_tasks()
 
-# Configuración de tareas periódicas
+# ====================================
+# TASK QUEUES
+# ====================================
+
+app.conf.task_queues = {
+    "default": {
+        "exchange": "default",
+        "routing_key": "default",
+    },
+    "bulk": {
+        "exchange": "bulk",
+        "routing_key": "bulk",
+    },
+    "scheduled": {
+        "exchange": "scheduled",
+        "routing_key": "scheduled",
+    },
+}
+
+app.conf.task_default_queue = "default"
+app.conf.task_default_exchange = "default"
+app.conf.task_default_routing_key = "default"
+
+# ====================================
+# TASK ROUTING
+# ====================================
+
+app.conf.task_routes = {
+    "example.tasks.cleanup_archived_items": {"queue": "scheduled"},
+    # "apps.your_app.tasks.bulk_task": {"queue": "bulk"},
+}
+
+# ====================================
+# BEAT SCHEDULE (Periodic Tasks)
+# ====================================
+
 app.conf.beat_schedule = {
-    # Add your periodic tasks here
-    # 'your-periodic-task': {
-    #     'task': 'apps.your_app.tasks.your_task',
-    #     'schedule': crontab(minute='*/5'),
-    #     'options': {
-    #         'queue': 'default',
-    #     }
+    "cleanup-archived-items": {
+        "task": "example.tasks.cleanup_archived_items",
+        "schedule": crontab(hour=3, minute=0),  # Daily at 3 AM
+        "options": {"queue": "scheduled"},
+    },
+    # Add your periodic tasks here:
+    # "your-periodic-task": {
+    #     "task": "apps.your_app.tasks.your_task",
+    #     "schedule": crontab(minute="*/15"),
+    #     "options": {"queue": "scheduled"},
     # },
 }
 
-# Resto de la configuración existente
-app.conf.update(
-    task_serializer='json',
-    accept_content=['json'],
-    result_serializer='json',
-    timezone='America/Argentina/Buenos_Aires',
-    enable_utc=False,
-    
-    task_routes={
-        # Add your task routes here
-        # 'apps.your_app.tasks.your_task': {'queue': 'default'},
-    },
-    
-    task_soft_time_limit=300,
-    task_time_limit=600,
-    task_rate_limit='100/m',
-)
 
-app.conf.task_queues = {
-    'default': {
-        'exchange': 'default',
-        'routing_key': 'default',
-    },
-    'bulk': {
-        'exchange': 'bulk',
-        'routing_key': 'bulk',
-    },
-    'scheduled': {
-        'exchange': 'scheduled',
-        'routing_key': 'scheduled',
-    }
-}
-
-app.conf.task_default_queue = 'default'
-app.conf.task_default_exchange = 'default'
-app.conf.task_default_routing_key = 'default'
-
-app.autodiscover_tasks()
-
-# Configuración adicional para manejo de errores
-app.conf.broker_transport_options = {
-    'visibility_timeout': 3600,  # 1 hora
-    'socket_timeout': 30,        # 30 segundos
-    'socket_connect_timeout': 30,
-}
-
-app.conf.broker_connection_retry_on_startup = True
-app.conf.broker_connection_max_retries = 10 
+@app.task(bind=True, ignore_result=True)
+def debug_task(self):
+    """Debug task for testing Celery connectivity."""
+    print(f"Request: {self.request!r}")

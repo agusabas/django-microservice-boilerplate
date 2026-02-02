@@ -1,10 +1,7 @@
-version: '3.8'
-
 services:
-  # Django App
   backend:
     container_name: ${COMPOSE_PROJECT_NAME:-django_qa}_microservice
-    build: 
+    build:
       context: .
       dockerfile: docker/Dockerfile.qa
     environment:
@@ -16,16 +13,17 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     env_file:
       - .envs/.env.qa
     networks:
       - app_network
 
-  # Database (PostgreSQL)
   db:
-    image: postgres:15
+    image: postgres:16
     container_name: ${COMPOSE_PROJECT_NAME:-django_qa}_postgresql
     restart: always
     ports:
@@ -35,21 +33,16 @@ services:
     env_file:
       - .envs/.env.qa
     healthcheck:
-       test: ["CMD-SHELL", "pg_isready -U postgres"]
-       interval: 5s
-       timeout: 5s
-       retries: 5
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     networks:
       - app_network
 
-  # Redis Cache
   redis:
     image: redis:7-alpine
     container_name: ${COMPOSE_PROJECT_NAME:-django_qa}_redis
-    ports:
-      - "6379:6379"
-    env_file:
-      - .envs/.env.qa
     command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -58,34 +51,34 @@ services:
       retries: 5
     networks:
       - app_network
-      
+
   celery_worker:
-    build: 
+    build:
       context: .
       dockerfile: docker/Dockerfile.qa
-    command: celery -A core worker -l INFO -Q default,bulk,scheduled --hostname=worker1@%h
-    volumes:
-      - .:/app
+    command: >
+      celery -A core worker
+      --loglevel=INFO
+      --concurrency=2
+      --queues=default,bulk,scheduled
+      --hostname=worker1@%h
+      --max-tasks-per-child=500
     depends_on:
       - redis
       - backend
-      - db
     env_file:
       - .envs/.env.qa
     networks:
       - app_network
 
   celery_beat:
-    build: 
+    build:
       context: .
       dockerfile: docker/Dockerfile.qa
-    command: celery -A core beat -l info
-    volumes:
-      - .:/app
+    command: celery -A core beat --loglevel=INFO --scheduler django_celery_beat.schedulers:DatabaseScheduler
     depends_on:
       - redis
       - backend
-      - db
     env_file:
       - .envs/.env.qa
     networks:
@@ -96,4 +89,4 @@ volumes:
 
 networks:
   app_network:
-    driver: bridge 
+    driver: bridge

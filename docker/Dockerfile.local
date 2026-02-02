@@ -1,29 +1,28 @@
-FROM python:3.9
+FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED 1
-ENV ENVIRONMENT local
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV ENVIRONMENT=local
 WORKDIR /app
 
-# Instalar dependencias del sistema
+# Install system dependencies
 RUN apt-get update && apt-get install -y \
     netcat-traditional \
-    git \
+    libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Instalar dependencias de Python
+# Install Python dependencies
 COPY requirements.txt /app/requirements.txt
-RUN pip install -r requirements.txt
-RUN pip install git+https://github.com/agusabas/auth_sdk
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Copiar código
+# Copy code
 COPY . /app
 
-# Copiar y dar permisos al script de entrada
+# Copy and set permissions for entrypoint
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-# Usar el script como entrypoint
 ENTRYPOINT ["/entrypoint.sh"]
 
-# Comando por defecto
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8006", "--proxy-headers", "core.asgi:application"]
+# Default: run with Gunicorn
+CMD ["gunicorn", "core.wsgi:application", "-c", "gunicorn.conf.py"]
